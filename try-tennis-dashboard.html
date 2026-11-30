@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Try Tennis NC — Program Dashboard</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -315,12 +317,8 @@
     </div>
   </header>
 
-  <div style="text-align:right;margin:-14px 0 22px;">
-    <a href="upload-data.html" style="font-size:12.5px;color:var(--court-deep);font-weight:600;text-decoration:none;">Update monthly data &rarr;</a>
-  </div>
-
   <div class="section-title" style="margin-bottom:4px;">Program types</div>
-  <div class="section-note">Click a card to open its detail below — charts, and monthly table.</div>
+  <div class="section-note">Select a program type to see its charts and monthly table below.</div>
   <div class="type-grid" id="typeGrid"></div>
 
   <div class="detail-panel">
@@ -338,7 +336,7 @@
     </div>
 
     <div class="section-title">Programs run by month, compared across years</div>
-    <div class="section-note">Same view, for number of programs offered rather than registrations.</div>
+    <div class="section-note">The same comparison for the number of programs offered.</div>
     <div class="chart-grid">
       <div class="chart-card" style="grid-column:1 / -1;">
         <h3 id="progChartTitle">Programs</h3>
@@ -361,12 +359,11 @@
         <tbody id="tableBody"></tbody>
         <tfoot><tr id="tableFootRow"></tr></tfoot>
       </table>
-      <div class="legend-note"><span class="dot"></span>Totals column and row shown in bold for quick scanning.</div>
     </div>
   </div>
 
   <footer>
-    Each program type (Adult Try Tennis, Junior Try Tennis, Adult Try Play, Adult Try Match) uses this same card, chart, and table pattern so the audience only has to learn the layout once.
+    Data from Serve Tennis program registrations, compiled by USTA North Carolina and updated monthly. Registrations count players enrolled; programs count distinct programs held in each month.
   </footer>
 
 </div>
@@ -578,9 +575,9 @@ function applyParsed(parsedRows, sourceLabel){
   if(latestYear){
     CURRENT_YEAR = latestYear;
     CURRENT_MONTH_IDX = latestMonth - 1;
-    setAsOf(`<strong>Data through ${MONTHS[CURRENT_MONTH_IDX]} ${CURRENT_YEAR}</strong>${sourceLabel}`);
+    setAsOf(`<strong>Data through ${MONTHS[CURRENT_MONTH_IDX]} ${CURRENT_YEAR}</strong>Updated monthly`);
   } else {
-    setAsOf(`<strong>${sourceLabel} loaded, but no rows matched</strong>Check type_key / year / month columns`);
+    setAsOf(`<strong>No data to show yet</strong>Please check back soon`);
   }
 }
 
@@ -658,7 +655,7 @@ function renderTypeGrid(){
       <div class="t-value">${k.ytdReg.toLocaleString()}</div>
       <div class="t-sub">registrations in ${CURRENT_YEAR}</div>
       <div class="t-delta ${deltaClass}">${deltaText}</div>
-      <div class="t-hint">Click for totals since ${k.firstYear} and monthly detail</div>
+      <div class="t-hint">Totals since ${k.firstYear} and monthly detail</div>
     `;
     card.onclick = () => { activeType = cfg.key; render(); };
     gridEl.appendChild(card);
@@ -846,7 +843,7 @@ function render(){
 
 loadData().catch(err => {
   if(typeof console !== "undefined" && console.error) console.error("Dashboard failed to initialize:", err);
-  setAsOf(`<strong style="color:#B85C3E;">Dashboard failed to load</strong>${err.message} — check the browser console`);
+  setAsOf(`<strong style="color:#B85C3E;">The dashboard couldn't load</strong>Please refresh the page`);
 });
 </script>
 </body>
