@@ -172,6 +172,25 @@
   .success-box.show{display:block;}
 
   .push-btn[disabled]{opacity:0.6;cursor:default;}
+
+  /* Month-by-month check against what's already on the dashboard */
+  .month-card{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:16px 20px;
+    margin-top:14px;
+    overflow-x:auto;
+  }
+  .month-card h2{font-size:15px;margin:0 0 4px;color:var(--navy);}
+  .month-card .intro{font-size:12.5px;color:var(--ink-soft);margin:0 0 10px;}
+  .month-table{border-collapse:collapse;width:100%;font-size:13px;}
+  .month-table th{text-align:right;font-weight:600;color:var(--ink-soft);font-size:12px;padding:6px 8px;border-bottom:1.5px solid var(--navy);}
+  .month-table th:nth-child(-n+2){text-align:left;}
+  .month-table td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;}
+  .month-table td:nth-child(-n+2){text-align:left;}
+  .month-table td.note{font-size:12px;color:var(--ink-soft);text-align:left;}
+  .month-table tr.warn td.note{color:var(--down);font-weight:600;}
 </style>
 </head>
 <body>
@@ -179,15 +198,15 @@
   <header>
     <a class="back-link" href="try-tennis-dashboard.html">&larr; Back to dashboard</a>
     <h1 style="margin-top:10px;">Update Dashboard Data</h1>
-    <p>Drop in the monthly Serve Tennis coaching export below and this page will sort, classify, and merge it into the dashboard's data automatically — no spreadsheet work required.</p>
+    <p>Drop in a Serve Tennis coaching export with just the newest month (or months). This page sorts and classifies it and adds it to the dashboard. Months already on the dashboard that aren't in your file stay exactly as they are.</p>
   </header>
 
   <div class="steps">
     <ol>
-      <li>Export the coaching report from Serve Tennis as a CSV (same file you'd normally send along).</li>
+      <li>Export the coaching report from Serve Tennis as a CSV, filtered to programs starting in the month(s) you're adding.</li>
       <li>Drop that file below, or click to browse for it.</li>
-      <li>Review the summary that appears, then click <strong>Send to dashboard</strong>.</li>
-      <li>That's it — the dashboard updates immediately, no re-upload needed.</li>
+      <li>Check the month-by-month table. New months are ticked. A month that's already on the dashboard is replaced only if you tick it.</li>
+      <li>Click <strong>Send to dashboard</strong>. The dashboard updates immediately.</li>
     </ol>
   </div>
 
@@ -205,6 +224,14 @@
     <div class="summary-card">
       <h2 id="summaryTitle">Ready to send</h2>
       <div id="summaryRows"></div>
+    </div>
+    <div class="month-card" id="monthCard" style="display:none;">
+      <h2>Months in this file</h2>
+      <p class="intro" id="monthIntro"></p>
+      <table class="month-table">
+        <thead><tr><th>Send</th><th>Month</th><th>Programs</th><th>Registrations</th><th>On dashboard now</th><th></th></tr></thead>
+        <tbody id="monthBody"></tbody>
+      </table>
     </div>
     <div class="flag-list" id="flagList" style="display:none;"></div>
     <button class="download-btn" id="pushBtn">Send to dashboard</button>
@@ -340,6 +367,103 @@ async function pushToSupabase(rows){
   }
 }
 
+/* ---------- read what's already on the dashboard, so only new or chosen months get sent ---------- */
+async function fetchExisting(){
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/program_data?select=type_key,year,month,programs,registrations`, {
+    headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": `Bearer ${SUPABASE_ANON_KEY}` },
+    cache: "no-store",
+  });
+  if(!res.ok) throw new Error(`read failed: ${res.status}`);
+  return await res.json();
+}
+
+const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const ymKey = (y, m) => `${y}-${String(m).padStart(2,"0")}`;
+const ymLabel = ym => { const [y, m] = ym.split("-"); return `${MONTH_NAMES[parseInt(m,10)-1]} ${y}`; };
+
+let existingRows = null;   // rows currently in Supabase, or null if they couldn't be read
+let monthsInFile = [];     // sorted "YYYY-MM" keys
+
+function renderMonthTable(rows){
+  const byMonth = {};
+  rows.forEach(r => {
+    const k = ymKey(r.year, r.month);
+    if(!byMonth[k]) byMonth[k] = { programs:0, registrations:0 };
+    byMonth[k].programs += r.programs;
+    byMonth[k].registrations += r.registrations;
+  });
+  const existingByMonth = {};
+  (existingRows || []).forEach(r => {
+    const k = ymKey(r.year, r.month);
+    if(!existingByMonth[k]) existingByMonth[k] = { programs:0, registrations:0 };
+    existingByMonth[k].programs += Number(r.programs) || 0;
+    existingByMonth[k].registrations += Number(r.registrations) || 0;
+  });
+
+  monthsInFile = Object.keys(byMonth).sort();
+  const body = document.getElementById("monthBody");
+  body.innerHTML = "";
+  monthsInFile.forEach(k => {
+    const now = byMonth[k];
+    const before = existingByMonth[k];
+    let checked = true, note = "New month", warn = false;
+    if(existingRows === null){
+      note = "Couldn't check the dashboard";
+    } else if(before){
+      if(now.registrations < before.registrations){
+        checked = false; warn = true;
+        note = "Lower than the dashboard. The file may be missing programs, so it's left unticked";
+      } else {
+        checked = false;
+        note = "Already on the dashboard. Tick to replace it";
+      }
+    }
+    const tr = document.createElement("tr");
+    if(warn) tr.className = "warn";
+    tr.innerHTML = `
+      <td><input type="checkbox" data-month="${k}" ${checked ? "checked" : ""}></td>
+      <td>${ymLabel(k)}</td>
+      <td>${now.programs.toLocaleString()}</td>
+      <td>${now.registrations.toLocaleString()}</td>
+      <td>${before ? before.registrations.toLocaleString() + " regs" : "—"}</td>
+      <td class="note">${note}</td>`;
+    body.appendChild(tr);
+  });
+  body.querySelectorAll("input[type=checkbox]").forEach(cb => cb.onchange = updatePushButton);
+
+  document.getElementById("monthIntro").textContent = existingRows === null
+    ? "I couldn't read what's on the dashboard right now, so every month in this file is ticked and will be replaced if you send it."
+    : "Only ticked months are sent. Every other month on the dashboard stays as it is.";
+  document.getElementById("monthCard").style.display = "block";
+  updatePushButton();
+}
+
+function selectedMonths(){
+  return [...document.querySelectorAll("#monthBody input[type=checkbox]:checked")].map(cb => cb.dataset.month);
+}
+
+function updatePushButton(){
+  const n = selectedMonths().length;
+  pushBtn.disabled = n === 0;
+  pushBtn.textContent = n === 0 ? "Tick a month to send" : `Send ${n} month${n === 1 ? "" : "s"} to dashboard`;
+}
+
+// Rows to send for the ticked months. When a ticked month is replacing one that's
+// already on the dashboard, a program type that's missing from the new file is sent
+// as zero, so an old number for that type doesn't linger.
+function rowsToSend(){
+  const months = new Set(selectedMonths());
+  const out = pendingRows.filter(r => months.has(ymKey(r.year, r.month)));
+  const sent = new Set(out.map(r => `${r.type_key}|${ymKey(r.year, r.month)}`));
+  (existingRows || []).forEach(r => {
+    const k = ymKey(r.year, r.month);
+    if(months.has(k) && !sent.has(`${r.type_key}|${k}`)){
+      out.push({ type_key:r.type_key, year:r.year, month:r.month, programs:0, registrations:0 });
+    }
+  });
+  return out;
+}
+
 /* ---------- wiring ---------- */
 const dropzone = document.getElementById("dropzone");
 const fileInput = document.getElementById("fileInput");
@@ -407,27 +531,30 @@ async function handleFile(file){
     flagList.style.display = "none";
   }
 
-  pushBtn.disabled = false;
-  pushBtn.textContent = "Send to dashboard";
-  nextStep.textContent = "This will update the live numbers on the dashboard immediately.";
+  try{ existingRows = await fetchExisting(); }
+  catch(err){ existingRows = null; }
+  renderMonthTable(processed.rows);
+  nextStep.textContent = "This updates the live numbers on the dashboard immediately.";
   resultEl.classList.add("show");
 }
 
 pushBtn.onclick = async () => {
   if(!pendingRows || !pendingRows.length) return;
+  const toSend = rowsToSend();
+  const months = selectedMonths();
+  if(!toSend.length) return;
   pushBtn.disabled = true;
   pushBtn.textContent = "Sending…";
   clearError();
   try{
-    await pushToSupabase(pendingRows);
-    successBox.textContent = `Done — ${pendingRows.length} month/program row(s) sent. The dashboard now reflects this data.`;
+    await pushToSupabase(toSend);
+    successBox.textContent = `Done. ${months.map(ymLabel).join(", ")} ${months.length === 1 ? "is" : "are"} now on the dashboard, and every other month is unchanged.`;
     successBox.classList.add("show");
     resultEl.classList.remove("show");
     pendingRows = null;
   } catch(err){
     showError(err.message);
-    pushBtn.disabled = false;
-    pushBtn.textContent = "Send to dashboard";
+    updatePushButton();
   }
 };
 
